@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "GroupShare — Facebook Group Publisher",
+  "version": "1.0.0",
+  "description": "Prepare content and share it with your selected Facebook groups, one group at a time.",
+  "permissions": ["storage", "tabs", "clipboardWrite"],
+  "host_permissions": ["https://www.facebook.com/*", "https://facebook.com/*"],
+  "action": { "default_popup": "popup.html", "default_title": "GroupShare" },
+  "content_scripts": [{ "matches": ["https://www.facebook.com/groups/*", "https://facebook.com/groups/*"], "js": ["content.js"], "run_at": "document_idle" }]
+}
