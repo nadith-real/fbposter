@@ -9,6 +9,25 @@
     try { return decodeURIComponent(value); } catch { return value; }
   }
 
+  // Reserved /groups/<slug> paths Facebook uses for its own pages —
+  // these are navigation pages, never joinable groups.
+  const RESERVED_SLUGS = new Set(['joins', 'feed', 'discover', 'create', 'search', 'categories', 'pending']);
+
+  function isReservedGroupPath(pathname) {
+    const segments = pathname.split('/').filter(Boolean);
+    return segments[0] === 'groups' && !!segments[1] && RESERVED_SLUGS.has(segments[1].toLowerCase());
+  }
+
+  // The "All groups you've joined (197)." header on /groups/joins → 197,
+  // or null when the header can't be found (number may use locale spacing).
+  function findJoinedGroupCount() {
+    const text = document.body ? document.body.textContent : '';
+    const match = text.match(/all groups you['’]ve joined\s*\(\s*([\d][\d\s.,\u00a0\u202f]*?)\s*\)/i);
+    if (!match) return null;
+    const count = parseInt(match[1].replace(/[^\d]/g, ''), 10);
+    return Number.isFinite(count) && count > 0 ? count : null;
+  }
+
   // ------------------------------------------------------------------
   // Joined-groups scan (runs on /groups/joins)
   // ------------------------------------------------------------------
@@ -19,7 +38,7 @@
       try { url = new URL(anchor.href, location.href); } catch { continue; }
       if (!/(^|\.)facebook\.com$/i.test(url.hostname)) continue;
       const match = url.pathname.match(/^\/groups\/([^/?#]+)\/?$/);
-      if (!match || match[1] === 'joins') continue;
+      if (!match || RESERVED_SLUGS.has(match[1].toLowerCase())) continue;
       const clean = `https://www.facebook.com/groups/${match[1]}`;
       const name = (anchor.innerText || anchor.getAttribute('aria-label') || '')
         .trim().replace(/\s+/g, ' ').slice(0, 140)
@@ -40,23 +59,48 @@
       font: '13px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif', boxShadow: '0 4px 18px #0003'
     });
     document.documentElement.append(status);
-    let stable = 0, lastCount = -1;
-    for (let i = 0; i < 24 && stable < 4; i++) {
+
+    const target = findJoinedGroupCount();
+    const collected = new Map();
+    const merge = () => {
+      for (const group of collectGroups()) if (!collected.has(group.url)) collected.set(group.url, group);
+    };
+    merge();
+
+    // Scroll until Facebook's "All groups you've joined (N)" count is
+    // matched. If it never matches (Facebook stopped rendering), stop
+    // after three consecutive scrolls that load nothing new.
+    const maxScrolls = target ? Math.min(120, Math.ceil(target / 5) + 12) : 30;
+    let stable = 0;
+    let lastCount = collected.size;
+    for (let i = 0; i < maxScrolls; i++) {
+      if (target && collected.size >= target) break;
+      if (stable >= 3 && (collected.size > 0 || i >= 6)) break;
       window.scrollTo(0, document.body.scrollHeight);
       await sleep(650);
-      const count = collectGroups().length;
-      if (count === lastCount) stable++;
+      merge();
+      if (collected.size === lastCount) stable++;
       else stable = 0;
-      lastCount = count;
+      lastCount = collected.size;
+      status.textContent = target
+        ? `Scanning groups… ${collected.size} of ${target}`
+        : `Scanning groups… ${collected.size} found`;
     }
-    const scanned = collectGroups();
+    merge();
+
+    const scanned = [...collected.values()];
     if (scanned.length) {
       const data = await chrome.storage.local.get('groups');
-      const existing = Array.isArray(data.groups) ? data.groups : [];
+      // Also prune reserved pages (feed/discover/…) left over from older scans.
+      const existing = (Array.isArray(data.groups) ? data.groups : []).filter(group => {
+        try { return !isReservedGroupPath(new URL(group.url).pathname); } catch { return true; }
+      });
       const byUrl = new Map(existing.map(g => [g.url, g]));
       for (const group of scanned) if (!byUrl.has(group.url)) byUrl.set(group.url, group);
       await chrome.storage.local.set({ groups: [...byUrl.values()] });
-      status.textContent = `Found ${scanned.length} group${scanned.length === 1 ? '' : 's'} · saved to GroupShare`;
+      const ofTarget = target ? ` of ${target}` : '';
+      const shortfall = target && scanned.length < target ? ' · no more groups loaded' : '';
+      status.textContent = `Found ${scanned.length} group${scanned.length === 1 ? '' : 's'}${ofTarget}${shortfall} · saved to GroupShare`;
     } else {
       status.textContent = 'No groups found. Make sure Facebook has loaded your joined groups.';
     }
@@ -211,7 +255,7 @@
 
   // Test seam: only used when a harness injects this hook before loading.
   if (typeof window.__groupshareTestHooks === 'function') {
-    window.__groupshareTestHooks({ collectGroups, fillComposer, findComposer, findTrigger, safeDecode });
+    window.__groupshareTestHooks({ collectGroups, fillComposer, findComposer, findTrigger, safeDecode, findJoinedGroupCount, isReservedGroupPath });
   }
 
   // ------------------------------------------------------------------
