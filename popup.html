@@ -5,6 +5,7 @@
 <section class="compose"><div class="section-head"><label for="message">YOUR CONTENT</label><span id="counter">0 / 5,000</span></div><textarea id="message" maxlength="5000" placeholder="What would you like to share? Paste your post here…"></textarea><div class="helper">Your post stays on this device. You’ll review and publish each post on Facebook.</div></section>
 <section class="groups"><div class="section-head"><label>YOUR GROUPS <span id="groupCount" class="count">0</span></label><div class="group-actions"><button id="scan" class="scan-btn">↻ Scan</button><button id="selectAll" class="text-btn">Select all</button></div></div><div id="groupList" class="group-list"></div>
 <form id="addGroup" class="add-row"><input id="groupUrl" type="url" placeholder="Paste a Facebook group URL" required><button aria-label="Add group" type="submit">+</button></form><p id="error" class="error"></p></section>
+<label class="auto-fill" for="autoFill"><input id="autoFill" type="checkbox"><span>Auto-fill composer when a group opens<small>You review and press Post yourself.</small></span></label>
 <button id="share" class="share" disabled><span>Open selected groups</span><span aria-hidden="true">↗</span></button><div id="status" class="status">Select groups to begin · Opens one tab per group</div>
 <footer><span>Built for careful, manual posting</span><button id="clear" class="text-btn">Clear saved content</button></footer>
 </main><script src="popup.js"></script></body></html>
